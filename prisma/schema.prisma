@@ -1,0 +1,1314 @@
+// Prisma Schema for SANKALP 360
+// Database: SQLite (dev) — portable to PostgreSQL via DATABASE_URL in Phase 6
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────
+// Auth Models (required by @auth/prisma-adapter)
+// ─────────────────────────────────────────────
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// ─────────────────────────────────────────────
+// Infrastructure & Workspace Models
+// ─────────────────────────────────────────────
+
+model Sequence {
+  name  String @id
+  value Int    @default(100)
+}
+
+model Team {
+  id               String   @id @default(cuid())
+  name             String   @unique
+  description      String
+  leadName         String
+  primaryOnCall    String
+  secondaryOnCall  String
+  escalationPolicy String
+  membersCount     Int      @default(1)
+  membersJson      String   @default("[]")
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
+model WorkspaceSetting {
+  id          String   @id @default("default")
+  orgName     String   @default("Enterprise Global Cloud SRE")
+  timezone    String   @default("UTC (Coordinated Universal Time)")
+  notifySlack Boolean  @default(true)
+  notifyEmail Boolean  @default(true)
+  p1SlaHours  Int      @default(1)
+  p2SlaHours  Int      @default(4)
+  p3SlaHours  Int      @default(8)
+  p4SlaHours  Int      @default(24)
+  updatedAt   DateTime @updatedAt
+}
+
+// ─────────────────────────────────────────────
+// Application Domain Models
+// ─────────────────────────────────────────────
+
+model User {
+  id                    String    @id @default(cuid())
+  name                  String?
+  email                 String?   @unique
+  emailVerified         DateTime?
+  phone                 String?
+  phoneVerified         DateTime?
+  image                 String?
+  passwordHash          String?
+  /// Role: ADMIN | RESPONDER | OBSERVER
+  role                  String    @default("OBSERVER")
+  team                  String?
+  totpSecretEncrypted   String?
+  totpEnabled           Boolean   @default(false)
+  sessionVersion        Int       @default(1)
+  failedLoginAttempts   Int       @default(0)
+  lockedUntil           DateTime?
+  preferredLocale       String    @default("en")
+  plainLanguageMode     Boolean   @default(false)
+  consentAcceptedAt     DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  accounts              Account[]
+  sessions              Session[]
+  authTokens            AuthToken[]
+  incidents             Incident[]   @relation("AssignedUser")
+  acknowledgedIncidents Incident[]   @relation("AcknowledgedUser")
+  auditEntries          AuditEntry[]
+  tasks                 Task[]
+  createdApiKeys        ApiKey[]     @relation("ApiKeyCreator")
+}
+
+model Incident {
+  id                 String    @id @default(cuid())
+  title              String
+  description        String
+  /// Status: Open | Investigating | Mitigated | Resolved | Closed
+  status             String    @default("Open")
+  /// Priority: P1_Critical | P2_High | P3_Medium | P4_Low
+  priority           String    @default("P3_Medium")
+  /// Category: Security | Infrastructure | Application | Database | Network | Compliance
+  category           String    @default("Application")
+  assignedTeam       String
+  assignedUserId     String?
+  leadResponder      String    @default("Unassigned")
+  reportedBy         String    @default("Operations Console")
+  source             String    @default("Manual")
+  affectedService    String
+  affectedServices   String    @default("[]")
+  environment        String    @default("Production")
+  customerImpact     Boolean   @default(true)
+  slaTargetHours     Int       @default(4)
+  slaAckDeadline     DateTime?
+  slaDeadline        DateTime
+  slaWarning50Sent   Boolean   @default(false)
+  slaWarning80Sent   Boolean   @default(false)
+  slaBreachNotified  Boolean   @default(false)
+  acknowledgedAt     DateTime?
+  acknowledgedById   String?
+  escalationLevel    Int       @default(0)
+  lastEscalatedAt    DateTime?
+  suggestedStatus    String?
+  fingerprint        String?
+  parentIncidentId   String?
+  occurrenceCount    Int       @default(1)
+  resolvedAt         DateTime?
+  isOverdue          Boolean   @default(false)
+  rootCause          String?
+  rootCauseSummary   String?
+  externalTicket        String?
+  tags                  String?
+  trackingCode          String?   @unique
+  domainSlug            String    @default("sre-operations")
+  domainId              String?
+  caseTypeKey           String    @default("incident")
+  productName           String?
+  mrpPaise              Int?
+  sellingPricePaise     Int?
+  overchargePaise       Int?
+  aiSummary             String?
+  aiRiskScore           Int?
+  isAnonymous           Boolean   @default(false)
+  anonymousSecretHash   String?
+  isSensitive           Boolean   @default(false)
+  estimatedCompletionAt DateTime?
+  slaStatus             String    @default("ON_TRACK")
+  nextDeadlineAt        DateTime?
+  isEmergency           Boolean   @default(false)
+  extensionCount        Int       @default(0)
+  totalExtendedDays     Int       @default(0)
+  locationAddress       String?
+  locationLat           Float?
+  locationLng           Float?
+  reporterEmail         String?
+  reporterPhone         String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  assignedUser      User?               @relation("AssignedUser", fields: [assignedUserId], references: [id])
+  acknowledgedBy    User?               @relation("AcknowledgedUser", fields: [acknowledgedById], references: [id])
+  parentIncident    Incident?           @relation("IncidentDeduplication", fields: [parentIncidentId], references: [id], onDelete: SetNull)
+  childIncidents    Incident[]          @relation("IncidentDeduplication")
+  auditEntries      AuditEntry[]
+  tasks             Task[]
+  automationRuns    AutomationRun[]
+  ingestEvents      IngestEvent[]
+  statusEvents      CaseStatusEvent[]
+  trackingLinks     TrackingLink[]
+  slaClock          SlaClock?
+  escalationEvents  EscalationEvent[]
+  extensionRequests ExtensionRequest[]
+  emergencyAlert    EmergencyAlert?
+  locationShares    LocationShare[]
+  savedLocations    SavedLocation[] @relation("IncidentSavedLocation")
+  evidences         Evidence[]
+  domain            Domain?             @relation(fields: [domainId], references: [id], onDelete: SetNull)
+  authorityReferrals AuthorityReferral[]
+  aiTasks           AIAgentTask[]
+
+  @@index([status])
+  @@index([priority])
+  @@index([slaDeadline])
+  @@index([status, nextDeadlineAt])
+  @@index([isEmergency, status])
+  @@index([assignedUserId])
+  @@index([assignedTeam])
+  @@index([fingerprint])
+  @@index([parentIncidentId])
+  @@index([acknowledgedAt])
+  @@index([trackingCode])
+  @@index([domainSlug, caseTypeKey])
+  @@index([domainId])
+}
+
+model AuditEntry {
+  id         String   @id @default(cuid())
+  incidentId String
+  userId     String?
+  actorName  String   @default("SYSTEM")
+  /// Action: Created | StatusChanged | PriorityChanged | Assigned | NoteAdded | Resolved | Closed | Escalated | SLABreached | SLAWarning | Deduplicated | AutoTriaged | RunbookApplied | Acknowledged | SquadPaged
+  action     String
+  field      String?
+  oldValue   String?
+  newValue   String?
+  note       String?
+  createdAt  DateTime @default(now())
+
+  incident Incident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  user     User?    @relation(fields: [userId], references: [id])
+
+  @@index([incidentId])
+}
+
+model Task {
+  id           String    @id @default(cuid())
+  incidentId   String
+  userId       String?
+  title        String
+  description  String?
+  /// Status: Pending | In Progress | Completed
+  status       String    @default("Pending")
+  /// Priority: P1_Critical | P2_High | P3_Medium | P4_Low
+  priority     String    @default("P2_High")
+  assigneeName String    @default("Unassigned")
+  completed    Boolean   @default(false)
+  dueAt        DateTime?
+  completedAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  incident Incident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  user     User?    @relation(fields: [userId], references: [id])
+
+  @@index([incidentId])
+  @@index([status])
+}
+
+// ─────────────────────────────────────────────
+// Phase 1: Automation Engine Models
+// ─────────────────────────────────────────────
+
+model OnCallSchedule {
+  id               String        @id @default(cuid())
+  teamName         String        @unique
+  /// Rotation type: daily | weekly
+  rotationType     String        @default("daily")
+  timezone         String        @default("UTC")
+  /// Ordered JSON array of responder names/emails
+  participantsJson String        @default("[]")
+  rotationStart    DateTime      @default(now())
+  active           Boolean       @default(true)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  shifts OnCallShift[]
+}
+
+model OnCallShift {
+  id         String         @id @default(cuid())
+  scheduleId String
+  userId     String?
+  userName   String
+  startAt    DateTime
+  endAt      DateTime
+  isOverride Boolean        @default(false)
+  reason     String?
+  createdAt  DateTime       @default(now())
+
+  schedule OnCallSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+
+  @@index([scheduleId, startAt, endAt])
+}
+
+model EscalationPolicy {
+  id        String           @id @default(cuid())
+  name      String           @unique
+  teamName  String           @unique
+  enabled   Boolean          @default(true)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  steps EscalationStep[]
+}
+
+model EscalationStep {
+  id           String           @id @default(cuid())
+  policyId     String
+  level        Int
+  delayMinutes Int
+  /// Target role: RESPONDER | LEAD | ADMIN
+  targetRole   String
+  targetName   String
+  channel      String           @default("IN_APP")
+
+  policy EscalationPolicy @relation(fields: [policyId], references: [id], onDelete: Cascade)
+
+  @@unique([policyId, level])
+}
+
+model SlaPolicy {
+  id             String   @id @default(cuid())
+  /// Priority code: P1_Critical | P2_High | P3_Medium | P4_Low
+  priority       String   @unique
+  ackMinutes     Int
+  resolveMinutes Int
+  warn50Enabled  Boolean  @default(true)
+  warn80Enabled  Boolean  @default(true)
+  updatedAt      DateTime @updatedAt
+}
+
+model Runbook {
+  id             String        @id @default(cuid())
+  name           String        @unique
+  category       String?
+  servicePattern String?
+  description    String?
+  enabled        Boolean       @default(true)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  tasks RunbookTask[]
+}
+
+model RunbookTask {
+  id               String  @id @default(cuid())
+  runbookId        String
+  title            String
+  description      String?
+  sortOrder        Int     @default(0)
+  dueOffsetMinutes Int     @default(30)
+
+  runbook Runbook @relation(fields: [runbookId], references: [id], onDelete: Cascade)
+
+  @@index([runbookId, sortOrder])
+}
+
+model AutomationRule {
+  id            String   @id @default(cuid())
+  key           String   @unique
+  name          String
+  description   String
+  /// Rule type: triage | assignment | dedup | sla | escalation | runbook | lifecycle
+  ruleType      String
+  enabled       Boolean  @default(true)
+  configJson    String   @default("{}")
+  priorityOrder Int      @default(100)
+  updatedAt     DateTime @updatedAt
+}
+
+model AutomationRun {
+  id             String    @id @default(cuid())
+  ruleKey        String
+  incidentId     String?
+  /// Status: APPLIED | SKIPPED | FAILED
+  status         String
+  summary        String
+  detailsJson    String    @default("{}")
+  idempotencyKey String?   @unique
+  createdAt      DateTime  @default(now())
+
+  incident Incident? @relation(fields: [incidentId], references: [id], onDelete: SetNull)
+
+  @@index([ruleKey])
+  @@index([incidentId])
+  @@index([createdAt])
+}
+
+// ─────────────────────────────────────────────
+// Phase 2: Alert Ingestion Models
+// ─────────────────────────────────────────────
+
+model ApiKey {
+  id                  String    @id @default(cuid())
+  name                String
+  keyPrefix           String
+  keyHash             String    @unique
+  scopesJson          String    @default("[\"ingest:write\"]")
+  /// Optional AES-256-GCM encrypted HMAC signing secret (iv:tag:ciphertext)
+  hmacSecretEncrypted String?
+  rateLimitPerMinute  Int       @default(120)
+  createdById         String?
+  lastUsedAt          DateTime?
+  revokedAt           DateTime?
+  createdAt           DateTime  @default(now())
+
+  createdBy User?         @relation("ApiKeyCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  events    IngestEvent[]
+
+  @@index([revokedAt])
+}
+
+model IngestEvent {
+  id             String   @id @default(cuid())
+  /// Source: prometheus | grafana | generic | cloudwatch | simulator
+  source         String
+  idempotencyKey String   @unique
+  /// Status: PROCESSED | DEDUPLICATED | REJECTED | FAILED
+  status         String
+  httpStatus     Int      @default(200)
+  signatureValid Boolean?
+  incidentId     String?
+  apiKeyId       String?
+  rawPayloadJson String
+  normalizedJson String?
+  errorMessage   String?
+  createdAt      DateTime @default(now())
+
+  incident Incident? @relation(fields: [incidentId], references: [id], onDelete: SetNull)
+  apiKey   ApiKey?   @relation(fields: [apiKeyId], references: [id], onDelete: SetNull)
+
+  @@index([source])
+  @@index([status])
+  @@index([createdAt])
+  @@index([incidentId])
+}
+
+// ─────────────────────────────────────────────
+// Phase 1: Account Verification, OTP & Dev Outbox
+// ─────────────────────────────────────────────
+
+model AuthToken {
+  id         String    @id @default(cuid())
+  userId     String?
+  identifier String
+  /// Type: EMAIL_VERIFY | PASSWORD_RESET | PHONE_OTP
+  type       String
+  tokenHash  String
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([identifier, type])
+  @@index([tokenHash])
+}
+
+model DevOutboxMessage {
+  id           String   @id @default(cuid())
+  /// Channel: EMAIL | SMS | SYSTEM
+  channel      String
+  recipient    String
+  subject      String
+  body         String
+  actionUrl    String?
+  metadataJson String   @default("{}")
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([recipient])
+}
+
+// ─────────────────────────────────────────────
+// Phase T1: Real-Time Case Tracking Models
+// ─────────────────────────────────────────────
+
+model CaseMilestone {
+  id               String  @id @default(cuid())
+  domainSlug       String  @default("sre-operations")
+  caseTypeKey      String  @default("incident")
+  key              String
+  label            String
+  descriptionPlain String
+  sortOrder        Int
+  slaSharePercent  Int     @default(0)
+  isTerminal       Boolean @default(false)
+
+  @@unique([domainSlug, caseTypeKey, key])
+  @@index([domainSlug, caseTypeKey, sortOrder])
+}
+
+model CaseStatusEvent {
+  id             String   @id @default(cuid())
+  incidentId     String
+  milestoneKey   String
+  milestoneLabel String
+  actorId        String?
+  actorName      String   @default("SYSTEM")
+  actorRole      String   @default("SYSTEM")
+  note           String
+  /// Visibility: PUBLIC | INTERNAL
+  visibility     String   @default("PUBLIC")
+  metadataJson   String   @default("{}")
+  createdAt      DateTime @default(now())
+
+  incident Incident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+
+  @@index([incidentId, visibility, createdAt])
+  @@index([incidentId, createdAt])
+}
+
+model TrackingLink {
+  id         String    @id @default(cuid())
+  incidentId String
+  tokenHash  String    @unique
+  /// Scope: PUBLIC | RESPONDER_LIVE_LOCATION
+  scope      String    @default("PUBLIC")
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  incident Incident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+
+  @@index([incidentId])
+}
+
+// ─────────────────────────────────────────────
+// Phase T2: SLA Clocks, Holidays & Demo Clock
+// ─────────────────────────────────────────────
+
+model DemoClockSetting {
+  id              String    @id @default("default")
+  simulatedNowIso String?
+  offsetMinutes   Int       @default(0)
+  updatedAt       DateTime  @updatedAt
+}
+
+model HolidayCalendar {
+  id          String   @id @default(cuid())
+  countryCode String   @default("IN")
+  region      String   @default("NATIONAL")
+  dateKey     String
+  name        String
+  isNational  Boolean  @default(true)
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  @@unique([countryCode, region, dateKey])
+  @@index([dateKey, active])
+}
+
+model SlaClock {
+  id                 String    @id @default(cuid())
+  incidentId         String    @unique
+  stageKey           String    @default("resolution")
+  ackDueAt           DateTime
+  firstResponseDueAt DateTime
+  resolveDueAt       DateTime
+  pausedAt           DateTime?
+  totalPausedMinutes Int       @default(0)
+  pauseHistoryJson   String    @default("[]")
+  businessHoursOnly  Boolean   @default(true)
+  workStartHour      Int       @default(9)
+  workEndHour        Int       @default(18)
+  workDaysJson       String    @default("[1,2,3,4,5]")
+  updatedAt          DateTime  @updatedAt
+
+  incident Incident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+
+  @@index([resolveDueAt])
+}
+
+// ─────────────────────────────────────────────
+// Phase T3: Escalation Ladder Events
+// ─────────────────────────────────────────────
+
+model EscalationEvent {
+  id               String    @id @default(cuid())
+  incidentId       String
+  fromLevel        Int
+  toLevel          Int
+  /// Status: OPEN | TAKEN_OVER | REASSIGNED | EXTENSION_REQUESTED | TIMED_OUT | RESOLVED
+  status           String    @default("OPEN")
+  targetResponder  String
+  targetRole       String
+  responseDueAt    DateTime
+  respondedById    String?
+  respondedByName  String?
+  resolutionAction String?
+  reason           String?
+  idempotencyKey   String    @unique
+  createdAt        DateTime  @default(now())
+  respondedAt      DateTime?
+
+  incident Incident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+
+  @@index([incidentId, createdAt])
+  @@index([status, responseDueAt])
+}
+
+// ─────────────────────────────────────────────
+// Phase T4: Extension Requests & AI Assessments
+// ─────────────────────────────────────────────
+
+model DomainQuotaPolicy {
+  id                String   @id @default(cuid())
+  domainSlug        String   @unique
+  maxExtensions     Int      @default(2)
+  maxTotalDays      Int      @default(7)
+  statutoryCapDays  Int      @default(30)
+  updatedAt         DateTime @updatedAt
+}
+
+model ExtensionRequest {
+  id                       String    @id @default(cuid())
+  incidentId               String
+  requestedById            String?
+  requestedByName          String
+  /// Category: THIRD_PARTY | EVIDENCE_VERIFY | STAFF_UNAVAILABLE | LEGAL_DELAY | COMPLEXITY | OTHER
+  reasonCategory           String
+  reasonText               String
+  requestedNewDeadline     DateTime
+  attachmentsJson          String    @default("[]")
+  /// Status: PENDING | APPROVED | REJECTED | PARTIALLY_APPROVED
+  status                   String    @default("PENDING")
+  decidedById              String?
+  decidedByName            String?
+  decisionNote             String?
+  approvedDeadline         DateTime?
+  statutoryCapBreachWarning Boolean  @default(false)
+  userSatisfactionRating   String?
+  userFeedbackNote         String?
+  createdAt                DateTime  @default(now())
+  decidedAt                DateTime?
+
+  incident   Incident             @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  assessment ExtensionAssessment?
+
+  @@index([incidentId, createdAt])
+  @@index([status, createdAt])
+}
+
+model ExtensionAssessment {
+  id                 String   @id @default(cuid())
+  extensionRequestId String   @unique
+  provider           String   @default("fallback")
+  /// Genuineness: LIKELY_GENUINE | UNCLEAR | LIKELY_NOT_GENUINE
+  genuineness        String
+  confidence         Int
+  reasonsJson        String   @default("[]")
+  suggestedDays      Int      @default(1)
+  risksJson          String   @default("[]")
+  aiGenerated        Boolean  @default(true)
+  createdAt          DateTime @default(now())
+
+  extensionRequest ExtensionRequest @relation(fields: [extensionRequestId], references: [id], onDelete: Cascade)
+}
+
+// ─────────────────────────────────────────────
+// Phase T5: Delivery Notifications & DLT SMS
+// ─────────────────────────────────────────────
+
+model SmsTemplateRegistry {
+  id             String   @id @default(cuid())
+  eventKey       String   @unique
+  templateId     String
+  senderId       String   @default("SNKLP3")
+  text           String
+  variablesJson  String   @default("[]")
+  /// Approval: PENDING | APPROVED | REJECTED
+  approvalStatus String   @default("PENDING")
+  notes          String?
+  updatedAt      DateTime @updatedAt
+}
+
+model NotificationPreference {
+  id                    String   @id @default(cuid())
+  userId                String   @unique
+  channelsByEventJson   String   @default("{}")
+  quietHoursStart       String   @default("22:00")
+  quietHoursEnd         String   @default("07:00")
+  timezone              String   @default("Asia/Kolkata")
+  locale                String   @default("en")
+  unsubscribedOptional  Boolean  @default(false)
+  whatsappEnabled       Boolean  @default(false)
+  updatedAt             DateTime @updatedAt
+}
+
+model NotificationMessage {
+  id                  String    @id @default(cuid())
+  incidentId          String?
+  userId              String?
+  eventKey            String
+  /// Channel: IN_APP | EMAIL | SMS | WHATSAPP
+  channel             String
+  recipient           String
+  subject             String
+  body                String
+  htmlBody            String?
+  /// Status: QUEUED | SENT | DELIVERED | FAILED | SKIPPED_QUIET_HOURS
+  status              String    @default("QUEUED")
+  providerId          String?
+  attempts            Int       @default(1)
+  isCritical          Boolean   @default(false)
+  isSensitiveRedacted Boolean   @default(false)
+  errorMessage        String?
+  createdAt           DateTime  @default(now())
+  deliveredAt         DateTime?
+
+  @@index([incidentId, createdAt])
+  @@index([channel, status])
+  @@index([createdAt])
+}
+
+// ─────────────────────────────────────────────
+// Phase T6: Location Sharing & Service Areas
+// ─────────────────────────────────────────────
+
+model ServiceArea {
+  id              String   @id @default(cuid())
+  organizationName String  @unique
+  domainSlug      String
+  centerLat       Float
+  centerLng       Float
+  radiusKm        Float    @default(10)
+  contactEmail    String?
+  isDemoStation   Boolean  @default(true)
+  active          Boolean  @default(true)
+  createdAt       DateTime @default(now())
+
+  @@index([domainSlug, active])
+}
+
+model LocationShare {
+  id             String    @id @default(cuid())
+  incidentId     String
+  sharedById     String?
+  tokenHash      String    @unique
+  consentGivenAt DateTime
+  expiresAt      DateTime
+  stoppedAt      DateTime?
+  retentionHours Int       @default(24)
+  coarsenedAt    DateTime?
+  lastLat        Float?
+  lastLng        Float?
+  lastAccuracyM  Float?
+  lastAddress    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  incident Incident        @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  points   LocationPoint[]
+
+  @@index([incidentId])
+  @@index([expiresAt])
+}
+
+model LocationPoint {
+  id              String   @id @default(cuid())
+  locationShareId String
+  lat             Float
+  lng             Float
+  accuracyM       Float?
+  recordedAt      DateTime @default(now())
+
+  locationShare LocationShare @relation(fields: [locationShareId], references: [id], onDelete: Cascade)
+
+  @@index([locationShareId, recordedAt])
+}
+
+model SavedLocation {
+  id         String    @id @default(cuid())
+  userId     String?
+  label      String
+  address    String
+  lat        Float
+  lng        Float
+  landmark   String?
+  incidentId String?
+  createdAt  DateTime  @default(now())
+
+  incident Incident? @relation("IncidentSavedLocation", fields: [incidentId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+}
+
+// ─────────────────────────────────────────────
+// Encrypted Evidence Vault & Advisory Analysis
+// ─────────────────────────────────────────────
+
+model Evidence {
+  id                String   @id @default(cuid())
+  incidentId        String
+  uploadedById      String?
+  uploadedByName    String   @default("Citizen")
+  originalName      String
+  mimeType          String
+  sizeBytes         Int
+  sha256            String
+  storageKey        String
+  encryptionAlgo    String   @default("AES-256-GCM")
+  /// Kind: IMAGE | VIDEO | AUDIO | PDF | BILL | OTHER
+  evidenceKind      String   @default("OTHER")
+  metadataJson      String   @default("{}")
+  immutable         Boolean  @default(true)
+  createdAt         DateTime @default(now())
+
+  incident    Incident             @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  custodyLogs EvidenceCustodyLog[]
+  analysis    EvidenceAnalysis?
+
+  @@index([incidentId, createdAt])
+  @@index([sha256])
+}
+
+model EvidenceCustodyLog {
+  id         String   @id @default(cuid())
+  evidenceId String
+  actorId    String?
+  actorName  String   @default("SYSTEM")
+  /// Action: UPLOADED | VIEWED | DOWNLOADED_DECRYPTED | INTEGRITY_VERIFIED | ANALYZED | REVIEWED
+  action     String
+  details    String?
+  createdAt  DateTime @default(now())
+
+  evidence Evidence @relation(fields: [evidenceId], references: [id], onDelete: Cascade)
+
+  @@index([evidenceId, createdAt])
+}
+
+model EvidenceAnalysis {
+  id               String    @id @default(cuid())
+  evidenceId       String    @unique
+  provider         String    @default("fallback")
+  /// Risk: LOW | MEDIUM | HIGH | INCONCLUSIVE
+  riskLevel        String    @default("LOW")
+  confidence       Int       @default(75)
+  findingsJson     String    @default("[]")
+  unverifiedJson   String    @default("[]")
+  strengthTipsJson String    @default("[]")
+  /// Review: PENDING | ACCEPTED | DISPUTED | OVERRIDDEN
+  reviewStatus     String    @default("PENDING")
+  reviewedByName   String?
+  reviewNote       String?
+  reviewedAt       DateTime?
+  aiGenerated      Boolean   @default(true)
+  createdAt        DateTime  @default(now())
+
+  evidence Evidence @relation(fields: [evidenceId], references: [id], onDelete: Cascade)
+}
+
+// ─────────────────────────────────────────────
+// Phase T7: Emergency Mode & Official Helplines
+// ─────────────────────────────────────────────
+
+model EmergencyContactNumber {
+  id                String   @id @default(cuid())
+  number            String   @unique
+  label             String
+  category          String
+  description       String
+  verifiedSourceUrl String
+  lastVerifiedAt    DateTime @default(now())
+  active            Boolean  @default(true)
+  sortOrder         Int      @default(0)
+}
+
+model EmergencyAlert {
+  id                     String   @id @default(cuid())
+  incidentId             String   @unique
+  emergencyType          String
+  peopleAffected         Int      @default(1)
+  contactPhone           String?
+  isAnonymous            Boolean  @default(false)
+  isDemoDrill            Boolean  @default(true)
+  locationLat            Float?
+  locationLng            Float?
+  locationAddress        String?
+  locationAccuracyM      Float?
+  smsFallbackUsed        Boolean  @default(false)
+  dispatchedStationsJson String   @default("[]")
+  createdAt              DateTime @default(now())
+
+  incident         Incident                   @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  acknowledgements ResponderAcknowledgement[]
+
+  @@index([isDemoDrill, createdAt])
+}
+
+model ResponderAcknowledgement {
+  id               String   @id @default(cuid())
+  emergencyAlertId String
+  responderId      String?
+  responderName    String
+  stationName      String
+  /// Status: ACKNOWLEDGED | EN_ROUTE | ARRIVED
+  status           String   @default("ACKNOWLEDGED")
+  note             String?
+  createdAt        DateTime @default(now())
+
+  emergencyAlert EmergencyAlert @relation(fields: [emergencyAlertId], references: [id], onDelete: Cascade)
+
+  @@index([emergencyAlertId, createdAt])
+}
+
+// ─────────────────────────────────────────────
+// Dynamic Domain Registry & Governance
+// ─────────────────────────────────────────────
+
+model Domain {
+  id                  String   @id @default(cuid())
+  slug                String   @unique
+  name                String
+  category            String
+  organizationName    String
+  description         String
+  ownershipInfo       String?
+  contactName         String
+  contactEmail        String
+  contactPhone        String?
+  address             String?
+  locationLat         Float?
+  locationLng         Float?
+  responsibleDept     String   @default("Operations")
+  /// Status: PENDING_REVIEW | APPROVED | REJECTED | SUSPENDED | ARCHIVED
+  status              String   @default("APPROVED")
+  isBuiltIn           Boolean  @default(false)
+  approvedById        String?
+  approvedByName      String?
+  approvedAt          DateTime?
+  decisionReason      String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  aliases       DomainAlias[]
+  categories    DomainCategoryConfiguration[]
+  incidents     Incident[]
+  applications  DomainApplication[]
+
+  @@index([status, name])
+  @@index([category])
+}
+
+model DomainAlias {
+  id        String   @id @default(cuid())
+  domainId  String
+  alias     String
+  createdAt DateTime @default(now())
+
+  domain Domain @relation(fields: [domainId], references: [id], onDelete: Cascade)
+
+  @@unique([domainId, alias])
+  @@index([alias])
+}
+
+model DomainApplication {
+  id                  String    @id @default(cuid())
+  domainName          String
+  requestedSlug       String
+  category            String
+  organizationName    String
+  description         String
+  ownershipInfo       String?
+  contactName         String
+  contactEmail        String
+  contactPhone        String?
+  address             String?
+  locationLat         Float?
+  locationLng         Float?
+  supportingDocsJson  String    @default("[]")
+  purpose             String
+  responsibleDept     String    @default("Compliance & Risk")
+  categoriesJson      String    @default("[]")
+  /// Status: DRAFT | PENDING_REVIEW | UNDER_VERIFICATION | APPROVED | REJECTED | SUSPENDED | ARCHIVED
+  status              String    @default("PENDING_REVIEW")
+  submittedById       String?
+  submittedByName     String
+  reviewedById        String?
+  reviewedByName      String?
+  decisionReason      String?
+  reviewedAt          DateTime?
+  domainId            String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  domain Domain? @relation(fields: [domainId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([requestedSlug])
+}
+
+model DomainCategoryConfiguration {
+  id                 String   @id @default(cuid())
+  domainId           String
+  key                String
+  name               String
+  description        String
+  defaultPriority    String   @default("P3_Medium")
+  responsibleDept    String   @default("Operations")
+  authorityCategory  String?
+  slaHours           Int      @default(24)
+  evidenceRequired   Boolean  @default(false)
+  createdAt          DateTime @default(now())
+
+  domain Domain @relation(fields: [domainId], references: [id], onDelete: Cascade)
+
+  @@unique([domainId, key])
+  @@index([domainId])
+}
+
+// ─────────────────────────────────────────────
+// Government Authority Registry & Routing
+// ─────────────────────────────────────────────
+
+model AuthorityRegistry {
+  id                 String   @id @default(cuid())
+  code               String   @unique
+  name               String
+  category           String
+  jurisdiction       String
+  geoCoverage        String
+  acceptedCategories String   @default("[]")
+  contactEmail       String?
+  contactPhone       String?
+  portalUrl          String?
+  verifiedOfficial   Boolean  @default(false)
+  integrationMode    String   @default("MANUAL_REFERRAL")
+  escalationContact  String?
+  active             Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  referrals AuthorityReferral[]
+
+  @@index([category, active])
+}
+
+model AuthorityReferral {
+  id               String    @id @default(cuid())
+  incidentId       String
+  authorityId      String
+  roleType         String    @default("PRIMARY")
+  recommendedReason String
+  evidenceSummary  String?
+  calculationJson  String?
+  /// Status: PENDING_APPROVAL | APPROVED | QUEUED | SENT | DELIVERED | FAILED | ACKNOWLEDGED | MANUAL_REQUIRED
+  status           String    @default("PENDING_APPROVAL")
+  requiresApproval Boolean   @default(true)
+  approvedById     String?
+  approvedByName   String?
+  approvedAt       DateTime?
+  externalRefCode  String?
+  deliveryNote     String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  incident  Incident          @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  authority AuthorityRegistry @relation(fields: [authorityId], references: [id], onDelete: Cascade)
+
+  @@index([incidentId, status])
+  @@index([authorityId, status])
+}
+
+// ─────────────────────────────────────────────
+// Autonomous AI Workforce, Tools, Memory & Approvals
+// ─────────────────────────────────────────────
+
+model AIEmployee {
+  id                 String   @id @default(cuid())
+  code               String   @unique
+  name               String
+  avatar             String   @default("AI")
+  designation        String
+  department         String
+  domainSlug         String   @default("all")
+  description        String
+  expertiseJson      String   @default("[]")
+  personality        String   @default("Analytical, transparent, policy-compliant")
+  systemInstructions String
+  modelProvider      String   @default("auto")
+  modelName          String   @default("claude-sonnet-4-20250514")
+  /// Status: AVAILABLE | WORKING | THINKING | IN_MEETING | IN_HANDOFF | WAITING_FOR_APPROVAL | PAUSED | ERROR | OFFLINE
+  status             String   @default("AVAILABLE")
+  isActive           Boolean  @default(true)
+  maxIterations      Int      @default(6)
+  maxToolCalls       Int      @default(10)
+  maxExecutionSecs   Int      @default(60)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  permissions   AIAgentPermission[]
+  conversations AIAgentConversation[]
+  tasks         AIAgentTask[]
+  executions    AIAgentExecution[]
+  toolCalls     AIAgentToolCall[]
+  memories      AIAgentMemory[]
+  approvals     AIAgentApproval[]
+  events        AIAgentEvent[]
+
+  @@index([status, isActive])
+  @@index([department])
+}
+
+model AIAgentPermission {
+  id           String   @id @default(cuid())
+  aiEmployeeId String
+  toolName     String
+  domainScope  String   @default("*")
+  requiresApproval Boolean @default(false)
+  granted      Boolean  @default(true)
+  grantedBy    String   @default("ADMIN")
+  createdAt    DateTime @default(now())
+
+  employee AIEmployee @relation(fields: [aiEmployeeId], references: [id], onDelete: Cascade)
+
+  @@unique([aiEmployeeId, toolName])
+  @@index([aiEmployeeId])
+}
+
+model AIAgentConversation {
+  id           String   @id @default(cuid())
+  aiEmployeeId String
+  userId       String
+  title        String   @default("New Conversation")
+  domainSlug   String?
+  incidentId   String?
+  summary      String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  employee AIEmployee       @relation(fields: [aiEmployeeId], references: [id], onDelete: Cascade)
+  messages AIAgentMessage[]
+
+  @@index([aiEmployeeId, userId, updatedAt])
+}
+
+model AIAgentMessage {
+  id             String   @id @default(cuid())
+  conversationId String
+  role           String
+  content        String
+  metadataJson   String?
+  createdAt      DateTime @default(now())
+
+  conversation AIAgentConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+}
+
+model AIAgentTask {
+  id               String    @id @default(cuid())
+  aiEmployeeId     String
+  parentTaskId     String?
+  delegatedByEmpId String?
+  requestedById    String?
+  requestedByName  String    @default("SYSTEM")
+  conversationId   String?
+  incidentId       String?
+  domainSlug       String?
+  title            String
+  objective        String
+  inputJson        String    @default("{}")
+  priority         Int       @default(5)
+  depth            Int       @default(0)
+  /// Status: QUEUED | RUNNING | WAITING_FOR_APPROVAL | COMPLETED | FAILED | CANCELLED | DEAD_LETTER
+  status           String    @default("QUEUED")
+  attempts         Int       @default(0)
+  maxAttempts      Int       @default(3)
+  leaseOwner       String?
+  leaseExpiresAt   DateTime?
+  idempotencyKey   String?   @unique
+  resultSummary    String?
+  resultJson       String?
+  errorMessage     String?
+  completedAt      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  employee   AIEmployee         @relation(fields: [aiEmployeeId], references: [id], onDelete: Cascade)
+  incident   Incident?          @relation(fields: [incidentId], references: [id], onDelete: SetNull)
+  parentTask AIAgentTask?       @relation("TaskDelegation", fields: [parentTaskId], references: [id], onDelete: SetNull)
+  childTasks AIAgentTask[]      @relation("TaskDelegation")
+  executions AIAgentExecution[]
+
+  @@index([status, priority, createdAt])
+  @@index([aiEmployeeId, status])
+  @@index([leaseExpiresAt])
+}
+
+model AIAgentExecution {
+  id             String    @id @default(cuid())
+  taskId         String
+  aiEmployeeId   String
+  requestedById  String?
+  conversationId String?
+  domainSlug     String?
+  /// State: QUEUED | INITIALIZING | CONTEXT_LOADING | PLANNING | RUNNING | WAITING_FOR_TOOL | WAITING_FOR_APPROVAL | HANDOFF | COMPLETED | FAILED | CANCELLED | TIMED_OUT
+  state          String    @default("QUEUED")
+  planJson       String?
+  iterationCount Int       @default(0)
+  toolCallCount  Int       @default(0)
+  tokensUsed     Int       @default(0)
+  providerUsed   String    @default("fallback")
+  resultText     String?
+  errorDetails   String?
+  startedAt      DateTime  @default(now())
+  endedAt        DateTime?
+
+  task      AIAgentTask       @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  employee  AIEmployee        @relation(fields: [aiEmployeeId], references: [id], onDelete: Cascade)
+  toolCalls AIAgentToolCall[]
+  approvals AIAgentApproval[]
+
+  @@index([aiEmployeeId, state])
+  @@index([taskId])
+}
+
+model AIAgentToolCall {
+  id               String   @id @default(cuid())
+  executionId      String
+  aiEmployeeId     String
+  toolName         String
+  argumentsJson    String   @default("{}")
+  /// Status: PENDING | EXECUTED | BLOCKED | APPROVAL_REQUIRED | FAILED
+  status           String   @default("EXECUTED")
+  resultJson       String?
+  errorMessage     String?
+  durationMs       Int      @default(0)
+  createdAt        DateTime @default(now())
+
+  execution AIAgentExecution @relation(fields: [executionId], references: [id], onDelete: Cascade)
+  employee  AIEmployee       @relation(fields: [aiEmployeeId], references: [id], onDelete: Cascade)
+
+  @@index([executionId, createdAt])
+  @@index([aiEmployeeId, toolName])
+}
+
+model AIAgentMemory {
+  id           String   @id @default(cuid())
+  aiEmployeeId String?
+  /// Layer: CONVERSATION | TASK | ORGANIZATIONAL
+  layer        String
+  domainSlug   String   @default("*")
+  refId        String?
+  title        String
+  content      String
+  sourceRef    String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  employee AIEmployee? @relation(fields: [aiEmployeeId], references: [id], onDelete: Cascade)
+
+  @@index([layer, domainSlug])
+  @@index([aiEmployeeId, layer])
+}
+
+model AIAgentApproval {
+  id                String    @id @default(cuid())
+  aiEmployeeId      String
+  executionId       String
+  requestedByUserId String?
+  toolName          String
+  operationSummary  String
+  argumentsJson     String    @default("{}")
+  riskLevel         String    @default("HIGH")
+  reason            String
+  /// Status: PENDING | APPROVED | REJECTED | EXPIRED | CANCELLED
+  status            String    @default("PENDING")
+  reviewerId        String?
+  reviewerName      String?
+  decisionNote      String?
+  decidedAt         DateTime?
+  expiresAt         DateTime
+  createdAt         DateTime  @default(now())
+
+  employee  AIEmployee         @relation(fields: [aiEmployeeId], references: [id], onDelete: Cascade)
+  execution AIAgentExecution @relation(fields: [executionId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@index([executionId])
+}
+
+model AIAgentEvent {
+  id            String   @id @default(cuid())
+  eventType     String
+  aiEmployeeId  String?
+  actorName     String   @default("SYSTEM")
+  domainSlug    String?
+  incidentId    String?
+  taskId        String?
+  visibility    String   @default("INTERNAL")
+  correlationId String?
+  summary       String
+  payloadJson   String   @default("{}")
+  createdAt     DateTime @default(now())
+
+  employee AIEmployee? @relation(fields: [aiEmployeeId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([eventType, createdAt])
+  @@index([aiEmployeeId, createdAt])
+}

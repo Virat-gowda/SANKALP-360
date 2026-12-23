@@ -1,0 +1,51 @@
+{
+  "brand": {
+    "name": "SANKALP 360",
+    "tagline": "Unified Case, Service & Resolution Platform"
+  },
+  "nav": {
+    "home": "Home",
+    "explore": "Explore",
+    "new": "New Case",
+    "cases": "Cases",
+    "sos": "SOS",
+    "track": "Track",
+    "uiPreview": "UI Preview",
+    "tasks": "My Tasks",
+    "teams": "Teams",
+    "reports": "Reports",
+    "profile": "Profile",
+    "settings": "Settings",
+    "automation": "Automation",
+    "integrations": "Integrations",
+    "users": "Users",
+    "console": "Workspace",
+    "commandHint": "Search actions, cases, domains..."
+  },
+  "home": {
+    "greetingMorning": "Good morning",
+    "greetingAfternoon": "Good afternoon",
+    "greetingEvening": "Good evening",
+    "subtitle": "Track active cases in real time, stay ahead of deadlines, or open verified domain services with calm clarity.",
+    "exploreDomains": "Explore Domains",
+    "quickActions": "Quick Actions",
+    "activeCases": "My Active Cases",
+    "deadlineAlerts": "Deadline & SLA Alerts",
+    "operationsSnapshot": "Live Operations & SLA Snapshot",
+    "plainLanguageBadge": "Plain-Language Mode Active"
+  },
+  "actions": {
+    "complain": "File a Complaint",
+    "complainDesc": "Consumer, service, workplace or SRE issue",
+    "book": "Book a Service",
+    "bookDesc": "Reserve slots at verified local organizations",
+    "track": "Track Cases",
+    "trackDesc": "Live step-by-step resolution progress",
+    "anonymous": "Report Anonymously",
+    "anonymousDesc": "Zero-identity reporting with tracking code"
+  },
+  "profile": {
+    "title": "Account, Security & Preferences",
+    "subtitle": "Manage verification, 2FA, session revocation, language, and reading comfort."
+  }
+}

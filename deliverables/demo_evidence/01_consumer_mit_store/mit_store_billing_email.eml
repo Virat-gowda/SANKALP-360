@@ -1,0 +1,9 @@
+From: billing@mitstore-demo.example
+To: citizen@sankalp360.dev
+Subject: Receipt #INV-8841 - MIT Store Purchase (Rs 65.00)
+Date: Mon, 22 Dec 2026 10:15:00 +0530
+Content-Type: text/plain; charset=utf-8
+
+Thank you for shopping at MIT Store.
+Item: Packaged Mineral Water 1L
+Total Charged: Rs. 65.00 (MRP on package: Rs. 50.00).
